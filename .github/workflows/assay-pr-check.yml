@@ -1,0 +1,29 @@
+name: Assay PR check
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+permissions:
+  contents: read
+  pull-requests: write
+concurrency:
+  group: assay-pr-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  assay:
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      # Temporary ref: switch to a tag or @main once feature/ci-pr-check is merged into assay-qa.
+      - uses: assay-qa-helper/assay-qa/.github/actions/pr-check@feature/ci-pr-check
+        with:
+          anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+          tracker: jira
+          tracker-access: api
+          tracker-url: ${{ vars.ASSAY_TRACKER_URL }}
+          tracker-email: ${{ secrets.ASSAY_TRACKER_EMAIL }}
+          tracker-token: ${{ secrets.TRACKER_TOKEN }}
+          project: ACME
+          database-url: ${{ secrets.ASSAY_DATABASE_URL }}   # optional; absent means a throwaway database
