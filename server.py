@@ -25,6 +25,7 @@ USERS = {"olivia@acme.test": "Olivia Owner", "eddie@acme.test": "Eddie Editor", 
          "otto@acme.test": "Otto Outsider"}
 PASSWORD = "demo"
 TITLE_LIMIT = 100
+PIN_LIMIT = 3
 
 
 def now() -> str:
@@ -215,7 +216,7 @@ class Handler(BaseHTTPRequestHandler):
             nb = notebook_for(user, int(m.group(1)))
             if method == "GET":
                 notes = sorted((n for n in STORE.notes.values() if n["notebook_id"] == nb["id"]),
-                               key=lambda n: n["id"])
+                               key=lambda n: (not n.get("pinned"), n["id"]))
                 return self._json(200, {"notebook": notebook_view(nb), "notes": notes})
             if method == "DELETE":
                 for nid in [n["id"] for n in STORE.notes.values() if n["notebook_id"] == nb["id"]]:
@@ -247,6 +248,13 @@ class Handler(BaseHTTPRequestHandler):
                     note["title"] = str(b["title"]).strip()
                 if "text" in b:
                     note["text"] = str(b["text"])
+                if "pinned" in b:
+                    if b["pinned"]:
+                        pinned = [n for n in STORE.notes.values()
+                                  if n["notebook_id"] == note["notebook_id"] and n.get("pinned")]
+                        if len(pinned) > PIN_LIMIT:
+                            raise ApiError(400, f"a notebook can have at most {PIN_LIMIT} pinned notes")
+                    note["pinned"] = bool(b["pinned"])
                 return self._json(200, {"note": note})
             if method == "DELETE":
                 del STORE.notes[note["id"]]
