@@ -16,8 +16,8 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with: { fetch-depth: 0 }
-      # Temporary ref: switch to a tag or @main once feature/ci-pr-check is merged into assay-qa.
-      - uses: assay-qa-helper/assay-qa/.github/actions/pr-check@feature/ci-pr-check
+      # Pin a release tag here once assay-qa publishes tags; @main follows the latest Assay.
+      - uses: assay-qa-helper/assay-qa/.github/actions/pr-check@main
         with:
           anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
           tracker: jira
