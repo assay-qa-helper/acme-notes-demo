@@ -242,19 +242,20 @@ class Handler(BaseHTTPRequestHandler):
             notebook_for(user, note["notebook_id"])
             if method == "PUT":
                 b = self._body()
+                # validate everything first, then apply, so a rejected request changes nothing
+                if "pinned" in b and not isinstance(b["pinned"], bool):
+                    raise ApiError(400, "pinned must be true or false")
+                if b.get("pinned"):
+                    pinned = [n for n in STORE.notes.values()
+                              if n["notebook_id"] == note["notebook_id"] and n.get("pinned")]
+                    if len(pinned) > PIN_LIMIT:
+                        raise ApiError(400, f"a notebook can have at most {PIN_LIMIT} pinned notes")
                 if "title" in b:
-                    if not str(b["title"]).strip():
-                        raise ApiError(400, "a note needs a title")
                     note["title"] = str(b["title"]).strip()
                 if "text" in b:
                     note["text"] = str(b["text"])
                 if "pinned" in b:
-                    if b["pinned"]:
-                        pinned = [n for n in STORE.notes.values()
-                                  if n["notebook_id"] == note["notebook_id"] and n.get("pinned")]
-                        if len(pinned) > PIN_LIMIT:
-                            raise ApiError(400, f"a notebook can have at most {PIN_LIMIT} pinned notes")
-                    note["pinned"] = bool(b["pinned"])
+                    note["pinned"] = b["pinned"]
                 return self._json(200, {"note": note})
             if method == "DELETE":
                 del STORE.notes[note["id"]]

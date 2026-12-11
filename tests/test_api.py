@@ -90,6 +90,16 @@ class Api(unittest.TestCase):
         notes = self.call("GET", f"/api/notebooks/{nb}")[1]["notes"]
         self.assertEqual(notes[0]["id"], last["id"])
 
+    def test_pinned_must_be_a_boolean(self):
+        self.login()
+        nb = self.call("GET", "/api/notebooks")[1]["notebooks"][0]["id"]
+        note = self.call("GET", f"/api/notebooks/{nb}")[1]["notes"][0]
+        for value in ("false", 1, None):
+            status, body = self.call("PUT", f"/api/notes/{note['id']}", {"pinned": value, "title": "changed"})
+            self.assertEqual(status, 400, value)
+        after = self.call("GET", f"/api/notebooks/{nb}")[1]["notes"][0]
+        self.assertEqual((after["title"], after.get("pinned")), (note["title"], note.get("pinned")))
+
     def test_others_notebooks_are_not_visible(self):
         self.login("otto@acme.test")
         self.assertEqual(self.call("GET", "/api/notebooks/1")[0], 404)
