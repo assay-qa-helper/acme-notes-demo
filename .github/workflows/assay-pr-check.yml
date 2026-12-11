@@ -21,10 +21,17 @@ jobs:
       ((github.event.comment.user.type || github.event.review.user.type) != 'Bot' &&
        (contains(github.event.comment.body || github.event.review.body, 'assay') ||
         contains(github.event.comment.body || github.event.review.body, '>')))
-    # On the job, not the workflow: only runs whose `if` passed enter the group, so an unrelated
-    # comment never cancels a running review. One review submission fires several events.
+    # On the job, not the workflow: only runs whose `if` passed enter a group, so an unrelated
+    # comment never cancels a running review. Pushes, reviews and other runs get separate groups:
+    # -push cancels an older push, -review an older review, and any other run (a quote reply) has its own.
     concurrency:
-      group: assay-pr-check-${{ github.event.pull_request.number || github.event.issue.number }}
+      group: >-
+        assay-pr-check-${{ github.event.pull_request.number || github.event.issue.number }}-${{
+        github.event.action == 'synchronize' && 'push' ||
+        (github.event_name == 'pull_request' ||
+        contains(github.event.comment.body || github.event.review.body, '/assay review') ||
+        contains(github.event.comment.body || github.event.review.body, 'assay:')) && 'review' ||
+        github.run_id }}
       cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 30
