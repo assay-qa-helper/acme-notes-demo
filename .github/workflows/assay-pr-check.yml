@@ -1,0 +1,53 @@
+name: Assay PR check (Windows test)
+# A test of the unmerged Groundwork B branch of assay-qa on a Windows runner. This file lives only on the
+# test/windows-pr-check branch; main keeps the Linux workflow on @main.
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review, synchronize]
+  issue_comment:
+    types: [created]
+  pull_request_review_comment:
+    types: [created]
+  pull_request_review:
+    types: [submitted]
+permissions:
+  contents: read
+  pull-requests: write
+  statuses: write        # for the "Assay verdict" status
+  issues: write          # reactions on conversation comments
+jobs:
+  assay:
+    # A cheap pre-filter only: the action re-checks everything (author, write access, drafts, forks).
+    if: >-
+      github.event_name == 'pull_request' ||
+      ((github.event.comment.user.type || github.event.review.user.type) != 'Bot' &&
+       (contains(github.event.comment.body || github.event.review.body, 'assay') ||
+        contains(github.event.comment.body || github.event.review.body, '>')))
+    # On the job, not the workflow: only runs whose `if` passed enter a group, so an unrelated
+    # comment never cancels a running review. Pushes, reviews and other runs get separate groups:
+    # -push cancels an older push, -review an older review, and any other run (a quote reply) has its own.
+    concurrency:
+      group: >-
+        assay-pr-check-${{ github.event.pull_request.number || github.event.issue.number }}-${{
+        github.event.action == 'synchronize' && 'push' ||
+        (github.event_name == 'pull_request' ||
+        contains(github.event.comment.body || github.event.review.body, '/assay review') ||
+        contains(github.event.comment.body || github.event.review.body, 'assay:')) && 'review' ||
+        github.run_id }}
+      cancel-in-progress: true
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - uses: assay-qa-helper/assay-qa/.github/actions/pr-check@feature/code-host-groundwork
+        with:
+          anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+          tracker: jira
+          tracker-access: api
+          tracker-url: ${{ vars.ASSAY_TRACKER_URL }}
+          tracker-email: ${{ secrets.ASSAY_TRACKER_EMAIL }}
+          tracker-token: ${{ secrets.TRACKER_TOKEN }}
+          project: ACME
+          database-url: ${{ secrets.ASSAY_DATABASE_URL }}   # optional; absent means a throwaway database
+          on-reply: accept
