@@ -42,6 +42,7 @@ class Store:
             self.seq = 0
             self.notebooks: dict[int, dict] = {}
             self.notes: dict[int, dict] = {}
+            self.shares: dict[int, list[dict]] = {}
             for owner, name, notes in (
                 ("olivia@acme.test", "Q4 Planning", [("Roadmap", "Ship sharing in November."),
                                                      ("Budget", "Ask finance for the Q4 numbers.")]),
@@ -79,13 +80,20 @@ class ApiError(Exception):
         self.status, self.message = status, message
 
 
-def notebook_view(nb: dict) -> dict:
+SHARE_ROLES = ("reader",)
+
+
+def notebook_view(nb: dict, user: str | None = None) -> dict:
     notes = [n for n in STORE.notes.values() if n["notebook_id"] == nb["id"]]
-    return {**nb, "owner_name": USERS.get(nb["owner"], nb["owner"]), "note_count": len(notes)}
+    shares = STORE.shares.get(nb["id"], [])
+    role = "owner" if user == nb["owner"] else next((s["role"] for s in shares if s["email"] == user), None)
+    return {**nb, "owner_name": USERS.get(nb["owner"], nb["owner"]), "note_count": len(notes),
+            "shared_with": len(shares), "role": role}
 
 
 def visible_notebooks(user: str) -> list[dict]:
-    return [nb for nb in STORE.notebooks.values() if nb["owner"] == user]
+    return [nb for nb in STORE.notebooks.values()
+            if nb["owner"] == user or any(s["email"] == user for s in STORE.shares.get(nb["id"], []))]
 
 
 def notebook_for(user: str, nb_id: int) -> dict:
@@ -195,7 +203,7 @@ class Handler(BaseHTTPRequestHandler):
         if method == "GET" and path == "/api/me":
             return self._json(200, {"email": user, "name": USERS[user]})
         if method == "GET" and path == "/api/notebooks":
-            return self._json(200, {"notebooks": [notebook_view(nb) for nb in sorted(
+            return self._json(200, {"notebooks": [notebook_view(nb, user) for nb in sorted(
                 visible_notebooks(user), key=lambda n: n["name"].lower())]})
         if method == "POST" and path == "/api/notebooks":
             name = str(self._body().get("name") or "")
@@ -216,12 +224,27 @@ class Handler(BaseHTTPRequestHandler):
             if method == "GET":
                 notes = sorted((n for n in STORE.notes.values() if n["notebook_id"] == nb["id"]),
                                key=lambda n: n["id"])
-                return self._json(200, {"notebook": notebook_view(nb), "notes": notes})
+                members = [{**s, "name": USERS.get(s["email"], s["email"])} for s in STORE.shares.get(nb["id"], [])]
+                return self._json(200, {"notebook": notebook_view(nb, user), "notes": notes, "members": members})
             if method == "DELETE":
                 for nid in [n["id"] for n in STORE.notes.values() if n["notebook_id"] == nb["id"]]:
                     del STORE.notes[nid]
                 del STORE.notebooks[nb["id"]]
                 return self._json(200, {"ok": True})
+        m = re.fullmatch(r"/api/notebooks/(\d+)/share", path)
+        if m and method == "POST":
+            nb = notebook_for(user, int(m.group(1)))
+            b = self._body()
+            email = str(b.get("email") or "").strip().lower()
+            role = str(b.get("role") or "reader")
+            if email not in USERS:
+                raise ApiError(400, "no Acme Notes user has this email")
+            if email == nb["owner"]:
+                raise ApiError(400, "you already own this notebook")
+            if role not in SHARE_ROLES:
+                raise ApiError(400, f"unknown role {role}")
+            STORE.shares.setdefault(nb["id"], []).append({"email": email, "role": role, "shared_at": now()})
+            return self._json(201, {"notebook": notebook_view(nb, user)})
         m = re.fullmatch(r"/api/notebooks/(\d+)/notes", path)
         if m and method == "POST":
             nb = notebook_for(user, int(m.group(1)))

@@ -71,12 +71,15 @@ async function notebooksPage() {
   show(el("h1", {}, "Your notebooks"), create,
     list.length ? el("ul", { class: "cards" }, list.map((nb) => el("li", { class: "card" },
       el("a", { href: `#/nb/${nb.id}` }, el("b", {}, nb.name)),
-      el("div", { class: "muted" }, `${nb.note_count} ${nb.note_count === 1 ? "note" : "notes"} · ${nb.owner_name}`))))
+      el("div", { class: "muted" }, `${nb.note_count} ${nb.note_count === 1 ? "note" : "notes"} · ${nb.owner_name}`,
+        nb.role && nb.role !== "owner" ? " · " : null, nb.role && nb.role !== "owner" ? el("span", { class: "badge" }, "Shared with you") : null))))
       : el("p", { class: "muted" }, "No notebooks yet."));
 }
 
 async function notebookPage(id) {
-  const { notebook, notes } = await api("GET", `/api/notebooks/${id}`);
+  const { notebook, notes, members } = await api("GET", `/api/notebooks/${id}`);
+  const owner = notebook.role === "owner";
+  const canShare = owner && window.ACME_FEATURES.sharing;
   const title = el("input", { "aria-label": "Note title", placeholder: "Title" });
   const text = el("textarea", { "aria-label": "Note text", placeholder: "Text", rows: 3 });
   const add = el("form", { class: "card", onsubmit: async (e) => {
@@ -101,18 +104,39 @@ async function notebookPage(id) {
     el("div", { class: "headline" }, el("h1", {}, notebook.name),
       el("span", { class: "muted" }, `by ${notebook.owner_name}`),
       el("span", { class: "spacer" }),
+      canShare ? el("button", { class: "btn", type: "button", onclick: () => shareDialog(notebook) }, "Share") : null,
       el("button", { class: "btn danger", type: "button", onclick: del }, "Delete notebook")),
-    notes.length ? el("ul", { class: "notes" }, notes.map((n) => noteItem(n, id)))
+    notebook.shared_with ? el("p", { class: "muted" },
+      `Shared with ${notebook.shared_with} ${notebook.shared_with === 1 ? "person" : "people"}: `,
+      members.map((m) => m.name).join(", ")) : null,
+    notes.length ? el("ul", { class: "notes" }, notes.map((n) => noteItem(n, id, owner)))
       : el("p", { class: "muted" }, "No notes yet."),
-    add);
+    owner ? add : null);
 }
 
-function noteItem(n, nbId) {
+function shareDialog(notebook) {
+  const email = el("input", { type: "email", "aria-label": "Email of the person", placeholder: "name@acme.test" });
+  const role = el("select", { "aria-label": "Role" }, el("option", { value: "reader" }, "Reader"));
+  const box = el("form", { class: "card", onsubmit: async (e) => {
+    e.preventDefault();
+    try {
+      await api("POST", `/api/notebooks/${notebook.id}/share`, { email: email.value, role: role.value });
+      flash(`Shared with ${email.value}`);
+      notebookPage(notebook.id);
+    } catch (ex) { flash(ex.message, "error"); }
+  } }, el("h2", {}, `Share “${notebook.name}”`), email, role,
+  el("div", { class: "row" }, el("button", { class: "btn primary", type: "submit" }, "Share"),
+    el("button", { class: "btn", type: "button", onclick: () => notebookPage(notebook.id) }, "Cancel")));
+  main.prepend(box);
+  email.focus();
+}
+
+function noteItem(n, nbId, canEdit = true) {
   const li = el("li", { class: "card" });
   const view = () => li.replaceChildren(
     el("div", { class: "headline" }, el("h3", {}, n.title), el("span", { class: "spacer" }),
-      el("button", { class: "btn", type: "button", onclick: edit }, "Edit"),
-      el("button", { class: "btn", type: "button", onclick: remove }, "Delete")),
+      canEdit ? el("button", { class: "btn", type: "button", onclick: edit }, "Edit") : null,
+      canEdit ? el("button", { class: "btn", type: "button", onclick: remove }, "Delete") : null),
     el("p", { class: "text" }, n.text),
     el("p", { class: "muted small" }, `Last edited ${when(n.updated_at)}`));
   const edit = () => {

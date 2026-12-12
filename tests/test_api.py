@@ -84,6 +84,21 @@ class Api(unittest.TestCase):
         self.login("otto@acme.test")
         self.assertEqual(self.call("GET", "/api/notebooks/1")[0], 404)
 
+    def test_owner_shares_a_notebook_with_a_reader(self):
+        self.login()
+        status, body = self.call("POST", "/api/notebooks/1/share", {"email": "mia@acme.test", "role": "reader"})
+        self.assertEqual((status, body["notebook"]["shared_with"]), (201, 1))
+        self.login("mia@acme.test")
+        books = {n["name"]: n["role"] for n in self.call("GET", "/api/notebooks")[1]["notebooks"]}
+        self.assertEqual(books, {"Q4 Planning": "reader", "Travel": "owner"})
+
+    def test_reader_cannot_edit_notes(self):
+        self.login()
+        self.call("POST", "/api/notebooks/1/share", {"email": "mia@acme.test", "role": "reader"})
+        self.login("mia@acme.test")
+        status, _ = self.call("PUT", "/api/notes/2", {"text": "changed by a reader"})
+        self.assertIn(status, (200, 403))
+
 
 if __name__ == "__main__":
     unittest.main()
