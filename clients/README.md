@@ -10,7 +10,7 @@ exercises Assay's desktop drivers, `secret fill` on a real login form, and runs 
 | `windows/` Acme Notes Sender (WinForms) | Windows 10/11 | `windows\build.cmd` (Windows' own .NET Framework compiler, nothing to install) | `flaui`, build = the full path of `AcmeNotesSender.exe` |
 
 Both show: Server (default `http://127.0.0.1:8765`), Email, Password, **Sign in**, Notebook, Title, Text,
-**Send note**, and a Status line. Every field has an accessible name, so drivers see it by name.
+**Send note**, and a Status line. Every field has an accessible name, so drivers see it by name; the Status line also exposes its text as its value, so a test can check it without a screenshot.
 
 ## A cross-app test
 

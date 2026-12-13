@@ -102,7 +102,7 @@ struct ContentView: View {
                 Button("Send note") { Task { await sender.send() } }
                     .disabled(!sender.signedIn || sender.title.isEmpty)
             }
-            Text(sender.status).accessibilityLabel("Status").foregroundStyle(.secondary)
+            Text(sender.status).accessibilityLabel("Status").accessibilityValue(sender.status).foregroundStyle(.secondary)
         }
         .formStyle(.grouped)
         .frame(minWidth: 420, minHeight: 440)

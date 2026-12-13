@@ -32,7 +32,9 @@ namespace AcmeNotes
         readonly TextBox title = new TextBox();
         readonly TextBox text = new TextBox();
         readonly Button send = new Button();
-        readonly Label status = new Label();
+        // A borderless read-only TextBox, not a Label: UI Automation reads its text through the Value pattern, so a
+        // test can check the status (a Label with an AccessibleName exposes only that name).
+        readonly TextBox status = new TextBox();
         readonly CookieContainer cookies = new CookieContainer();
         readonly HttpClient http;
         readonly JavaScriptSerializer json = new JavaScriptSerializer();
@@ -77,6 +79,11 @@ namespace AcmeNotes
 
             status.AccessibleName = "Status";
             status.Text = "Not signed in";
+            status.ReadOnly = true;
+            status.BorderStyle = BorderStyle.None;
+            status.BackColor = BackColor;
+            status.TabStop = false;
+            status.Multiline = true;
             status.SetBounds(16, y, 430, 40);
             Controls.Add(status);
         }
