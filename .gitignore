@@ -1,2 +1,4 @@
 __pycache__/
 *.pyc
+clients/macos/Acme Notes Sender.app/
+clients/windows/*.exe
