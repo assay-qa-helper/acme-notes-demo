@@ -23,10 +23,13 @@ final class Sender: ObservableObject {
     @Published var status = "Not signed in"
     @Published var signedIn = false
 
+    // The server's sid cookie, kept here by hand: a bare HTTPCookieStorage() on macOS stores nothing, so the
+    // request after the login was refused ("please log in").
+    private var cookie: String?
     private let session: URLSession = {
         let config = URLSessionConfiguration.ephemeral
-        config.httpCookieStorage = HTTPCookieStorage()  // our own: the server's sid cookie lives here only
-        config.httpCookieAcceptPolicy = .always
+        config.httpShouldSetCookies = false
+        config.httpCookieStorage = nil
         return URLSession(configuration: config)
     }()
 
@@ -40,8 +43,14 @@ final class Sender: ObservableObject {
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
             req.httpBody = try JSONSerialization.data(withJSONObject: body)
         }
+        if let cookie { req.setValue(cookie, forHTTPHeaderField: "Cookie") }
         let (data, response) = try await session.data(for: req)
-        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        let http = response as? HTTPURLResponse
+        if let setCookie = http?.value(forHTTPHeaderField: "Set-Cookie"),
+           let pair = setCookie.split(separator: ";").first {
+            cookie = String(pair)
+        }
+        let code = http?.statusCode ?? 0
         if !(200..<300).contains(code) {
             let message = (try? JSONDecoder().decode(ApiError.self, from: data))?.error ?? "HTTP \(code)"
             throw NSError(domain: "Acme", code: code, userInfo: [NSLocalizedDescriptionKey: message])
@@ -105,13 +114,13 @@ struct ContentView: View {
             Text(sender.status).accessibilityLabel("Status").accessibilityValue(sender.status).foregroundStyle(.secondary)
         }
         .formStyle(.grouped)
-        .frame(minWidth: 420, minHeight: 440)
+        .frame(minWidth: 420, minHeight: 600)  // tall enough that the Status line shows without scrolling
     }
 }
 
 @main
 struct AcmeNotesSenderApp: App {
     var body: some Scene {
-        WindowGroup("Acme Notes Sender") { ContentView() }
+        WindowGroup("Acme Notes Sender") { ContentView() }.defaultSize(width: 520, height: 600)
     }
 }
